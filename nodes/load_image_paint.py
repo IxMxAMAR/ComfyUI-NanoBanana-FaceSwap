@@ -10,58 +10,33 @@ from __future__ import annotations
 import base64
 import io
 import os
-import sys
 
 import numpy as np
 import torch
 from PIL import Image, ImageOps
 
-# folder_paths is provided by ComfyUI's runtime
-try:
-    import folder_paths
-except ImportError:
-    folder_paths = None
+import folder_paths
+
+
+def _contained_path(path):
+    real = os.path.realpath(path)
+    for root in (folder_paths.get_input_directory(), folder_paths.get_output_directory(),
+                 folder_paths.get_temp_directory()):
+        root = os.path.normcase(os.path.realpath(root))
+        try:
+            if os.path.commonpath([os.path.normcase(real), root]) == root:
+                return real
+        except ValueError:
+            continue
+    raise ValueError("NanoBanana FaceSwap: path must be inside ComfyUI's input, output or temp folder")
 
 
 def _get_image_path(image_name):
-    """Resolve a LoadImage filename to a full path.
-
-    Uses folder_paths.get_annotated_filepath when available (ComfyUI mid-2024
-    onward); falls back to get_full_path("input", name) for older installs.
-    """
-    if folder_paths is None:
-        return image_name
-    if hasattr(folder_paths, "get_annotated_filepath"):
-        return folder_paths.get_annotated_filepath(image_name)
-    if hasattr(folder_paths, "get_full_path"):
-        return folder_paths.get_full_path("input", image_name)
-    # Last-resort fallback: assume input directory.
-    # SECURITY: explicitly reject path traversal here because ancient
-    # ComfyUI builds without `get_annotated_filepath` don't pre-sanitize.
-    # A malicious workflow JSON could otherwise pass "../../etc/passwd".
-    input_dir = os.path.abspath(folder_paths.get_input_directory())
-    full = os.path.abspath(os.path.join(input_dir, image_name))
-    # Use normcase to match Windows case-insensitivity (C:\ vs c:\).
-    if (os.path.normcase(full) != os.path.normcase(input_dir)
-            and not os.path.normcase(full).startswith(
-                os.path.normcase(input_dir) + os.sep)):
-        raise ValueError(
-            f"[LoadImagePaint] path traversal rejected: {image_name!r}")
-    return full
-
-
-def _annotated_exists(image_name):
-    if folder_paths is None:
-        return False
-    if hasattr(folder_paths, "exists_annotated_filepath"):
-        return folder_paths.exists_annotated_filepath(image_name)
-    return os.path.isfile(_get_image_path(image_name))
+    return _contained_path(folder_paths.get_annotated_filepath(image_name))
 
 
 def _list_input_images():
     """Mirror ComfyUI's LoadImage file enumeration."""
-    if folder_paths is None:
-        return []
     input_dir = folder_paths.get_input_directory()
     files = []
     if os.path.isdir(input_dir):
@@ -109,19 +84,21 @@ class LoadImagePaint:
 
     @classmethod
     def IS_CHANGED(cls, image, mask_data, brush_size):
-        path = _get_image_path(image)
         try:
+            path = _get_image_path(image)
             mtime = os.path.getmtime(path)
-        except OSError:
-            mtime = 0
+        except (OSError, ValueError):
+            path, mtime = image, 0
         return f"{path}:{mtime}:{len(mask_data)}:{hash(mask_data) if mask_data else 0}"
 
     @classmethod
     def VALIDATE_INPUTS(cls, image, **kwargs):
-        if folder_paths is None:
-            return True
-        if not _annotated_exists(image):
+        if not folder_paths.exists_annotated_filepath(image):
             return f"Invalid image file: {image}"
+        try:
+            _get_image_path(image)
+        except ValueError as e:
+            return str(e)
         return True
 
     def load(self, image, mask_data, brush_size):

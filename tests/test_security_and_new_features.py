@@ -375,34 +375,69 @@ def test_gemini_bbox_handles_plain_array():
 # ---------- load_image_paint security ----------
 
 
-def test_load_image_paint_get_image_path_blocks_traversal(monkeypatch):
-    """The fallback path (no get_annotated_filepath) must reject ../ traversal."""
+class _FP:
+    """folder_paths stand-in rooted in a temp dir."""
+
+    def __init__(self, root):
+        self.root = root
+        for d in ("input", "output", "temp"):
+            os.makedirs(os.path.join(root, d), exist_ok=True)
+
+    def get_input_directory(self):
+        return os.path.join(self.root, "input")
+
+    def get_output_directory(self):
+        return os.path.join(self.root, "output")
+
+    def get_temp_directory(self):
+        return os.path.join(self.root, "temp")
+
+    def get_annotated_filepath(self, name):
+        return os.path.join(self.get_input_directory(), name)
+
+    def exists_annotated_filepath(self, name):
+        return os.path.isfile(self.get_annotated_filepath(name))
+
+
+def test_contained_path_blocks_outside_paths(monkeypatch, tmp_path):
     from nodes import load_image_paint as lip
+    monkeypatch.setattr(lip, "folder_paths", _FP(str(tmp_path / "comfy")))
+    outside = tmp_path / "secret.png"
+    outside.write_bytes(b"x")
+    for bad in (str(outside), str(tmp_path / "comfy" / "input" / ".." / ".." / "secret.png")):
+        with pytest.raises(ValueError, match="input, output or temp"):
+            lip._contained_path(bad)
 
-    class _FP:
-        # Simulate an ancient ComfyUI lacking the modern helpers.
-        @staticmethod
-        def get_input_directory():
-            return "C:/ComfyUI/input"
-        # Intentionally NO get_annotated_filepath, NO get_full_path
 
-    monkeypatch.setattr(lip, "folder_paths", _FP)
-    with pytest.raises(ValueError, match="traversal"):
+def test_contained_path_allows_comfy_folders(monkeypatch, tmp_path):
+    from nodes import load_image_paint as lip
+    fp = _FP(str(tmp_path / "comfy"))
+    monkeypatch.setattr(lip, "folder_paths", fp)
+    for d in (fp.get_input_directory(), fp.get_output_directory(), fp.get_temp_directory()):
+        p = os.path.join(d, "photo.jpg")
+        assert lip._contained_path(p) == os.path.realpath(p)
+
+
+def test_load_image_paint_get_image_path_blocks_traversal(monkeypatch, tmp_path):
+    from nodes import load_image_paint as lip
+    monkeypatch.setattr(lip, "folder_paths", _FP(str(tmp_path / "comfy")))
+    with pytest.raises(ValueError, match="input, output or temp"):
         lip._get_image_path("../../etc/passwd")
+    with pytest.raises(ValueError, match="input, output or temp"):
+        lip._get_image_path(str(tmp_path / "other.png"))
+    assert lip._get_image_path("photo.jpg").endswith("photo.jpg")
 
 
-def test_load_image_paint_get_image_path_allows_legit_files(monkeypatch):
+def test_load_image_paint_validate_inputs_rejects_outside(monkeypatch, tmp_path):
     from nodes import load_image_paint as lip
-
-    class _FP:
-        @staticmethod
-        def get_input_directory():
-            return "C:/ComfyUI/input"
-
-    monkeypatch.setattr(lip, "folder_paths", _FP)
-    path = lip._get_image_path("photo.jpg")
-    # Normalize for cross-platform compat
-    assert path.replace("\\", "/").endswith("ComfyUI/input/photo.jpg")
+    fp = _FP(str(tmp_path / "comfy"))
+    monkeypatch.setattr(lip, "folder_paths", fp)
+    outside = tmp_path / "secret.png"
+    outside.write_bytes(b"x")
+    assert lip.LoadImagePaint.VALIDATE_INPUTS(str(outside)) != True  # noqa: E712
+    inside = os.path.join(fp.get_input_directory(), "ok.png")
+    open(inside, "wb").close()
+    assert lip.LoadImagePaint.VALIDATE_INPUTS("ok.png") is True
 
 
 def test_load_image_paint_mask_oversize_rejected(monkeypatch, tmp_path):
