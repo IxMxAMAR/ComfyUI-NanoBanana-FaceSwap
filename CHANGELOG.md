@@ -5,6 +5,39 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.0] — 2026-11-30
+
+### Added
+
+- **`gemini-nano-banana-2.1`** (Nano Banana 2.1) is now the default model on
+  all five swap nodes. It renders 1K, 2K and 4K, so `512` is sent as `1K`.
+  `gemini-3.1-flash-image` and the other models stay available, and saved
+  workflows keep loading.
+
+### Changed
+
+- **The `api_key` input is used exactly as typed.** A blank input falls back
+  to the `GEMINI_API_KEY` environment variable (or `settings.json`) only when
+  the request is sent to Gemini. `dry_run` no longer needs a key.
+- **A missing key shows `ERROR:MissingAPIKeyError`** in the status output.
+- **File inputs are now limited to ComfyUI's input, output and temp folders**
+  (Load Image (Paint Mask)).
+- **Face detection models are stored in `ComfyUI/models/mediapipe/`** instead
+  of `~/.cache/nanobanana_faceswap/`. They download from fixed, pinned URLs and
+  are checked against a sha256 before use.
+- **Compatible with google-genai 3.x.** Requests use the `v1beta` API version
+  so the `gemini-flash-latest` bbox detector keeps working, and the
+  requirement is now `google-genai>=2.3.0`.
+- The pack loads with plain relative imports and no longer edits `sys.path`.
+
+### Removed
+
+- **The `network` input** (NanoBanana Network Route) on all five swap nodes and
+  the proxy code behind it. To use a proxy, set `HTTPS_PROXY` / `HTTP_PROXY` in
+  the environment that starts ComfyUI.
+- The `httpx[socks]` dependency, the hard-coded local model path lookup and the
+  `~/.cache` model cache.
+
 ## [0.4.0] — 2026-10-02
 
 ### Changed

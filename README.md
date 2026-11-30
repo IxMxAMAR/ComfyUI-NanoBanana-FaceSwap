@@ -1,6 +1,6 @@
 # ComfyUI-NanoBanana-FaceSwap
 
-Face/head replacement for ComfyUI via Google's Nano Banana 2 (`gemini-3.1-flash-image`), Nano Banana Pro (`gemini-3-pro-image`) and Nano Banana 2 Lite (`gemini-3.1-flash-lite-image`).
+Face/head replacement for ComfyUI via Google's Nano Banana 2.1 (`gemini-nano-banana-2.1`), Nano Banana 2 (`gemini-3.1-flash-image`), Nano Banana Pro (`gemini-3-pro-image`) and Nano Banana 2 Lite (`gemini-3.1-flash-lite-image`).
 
 Five swap pathways are shipped so you can route around safety refusals. The two basic ones:
 
@@ -31,7 +31,8 @@ All nodes appear in the ComfyUI category `NanoBanana FaceSwap`.
 
 | Model | `image_size` | Notes |
 |---|---|---|
-| `gemini-3.1-flash-image` (default) | `512`, `1K`, `2K`, `4K` | Nano Banana 2. |
+| `gemini-nano-banana-2.1` (default) | `1K`, `2K`, `4K` | Nano Banana 2.1. `512` is sent as `1K`. |
+| `gemini-3.1-flash-image` | `512`, `1K`, `2K`, `4K` | Nano Banana 2. |
 | `gemini-3-pro-image` | `1K`, `2K`, `4K` | Nano Banana Pro. `512` is sent as `1K`. |
 | `gemini-3.1-flash-lite-image` | `1K` | Nano Banana 2 Lite, low latency and low cost. Other sizes are sent as `1K`. |
 
@@ -56,7 +57,7 @@ The Pathway B crop expansion ratios per scope are tuned so the crop captures the
 With `detector=auto`, the node tries in order:
 
 1. **MediaPipe Face Detection** - fast, CPU-only. Requires `pip install mediapipe`.
-2. **OpenCV YuNet** (`face_detection_yunet_2023mar.onnx`, ~1.8MB) - modern, side-profile-friendly. Auto-downloaded to `~/.cache/nanobanana_faceswap/` on first use (atomic write, safe under concurrent runs).
+2. **OpenCV YuNet** (`face_detection_yunet_2023mar.onnx`, ~1.8MB) - modern, side-profile-friendly. Downloaded once to `ComfyUI/models/mediapipe/` on first use from a fixed, pinned URL and checked against a sha256.
 3. **Gemini vision bbox** (JSON-mode call to `gemini-flash-latest`) - last-resort, costs one extra API call.
 
 Pick a specific detector to disable the cascade. Selecting one that isn't available returns `ERROR:detector_unavailable:<name>` rather than falling back silently.
@@ -104,7 +105,9 @@ git clone https://github.com/IxMxAMAR/ComfyUI-NanoBanana-FaceSwap
 python -m pip install -r ComfyUI-NanoBanana-FaceSwap/requirements.txt
 ```
 
-Set `GEMINI_API_KEY` in your environment, or paste your key into the `api_key` input of either swap node.
+Set `GEMINI_API_KEY` in your environment, or paste your key into the `api_key` input of any swap node. Leave the input blank to use the environment variable. A key typed into the node is saved with the workflow, so prefer the environment variable when you share workflows.
+
+Requests go straight to Google's Gemini endpoint. To use a proxy, set `HTTPS_PROXY` / `HTTP_PROXY` in the environment that starts ComfyUI; the Gemini SDK's HTTP client honors them.
 
 ## Failure modes
 
@@ -126,9 +129,9 @@ The status output now also carries an indicative cost suffix (` | ~$0.039` for a
 ## Security model
 
 - The pack accepts user-supplied prompt strings (`custom_hint`, `edit_prompt`). v0.2 escapes them via `json.dumps()` before splicing into JSON-shaped prompts; the previous ad-hoc `.replace()` chain missed control characters and Unicode escapes.
-- `LoadImagePaint`'s fallback path resolution (used by ancient ComfyUI builds) refuses `../` traversal.
+- `LoadImagePaint` only reads images inside ComfyUI's input, output or temp folders.
 - `mask_data` decode in `LoadImagePaint` caps at 50 MB string length + 25 MP decoded pixels to defend against decompression bombs and OOM.
-- Model downloads (YuNet, FaceMesh) use a PID + nanosecond-suffixed temp file then atomic rename, so two concurrent workers don't TOCTOU-corrupt each other.
+- Model downloads (YuNet, FaceMesh) come from fixed URLs, are verified against a pinned sha256 and are written to `ComfyUI/models/mediapipe/` through a temp file and atomic rename.
 
 See `CHANGELOG.md` for the full v0.2.0 change set.
 
