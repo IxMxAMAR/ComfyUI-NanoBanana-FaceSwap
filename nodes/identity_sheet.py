@@ -1,11 +1,6 @@
 """IdentitySheetComposer - compose up to 6 IMAGE inputs into a single grid."""
 
-import os, sys
-_PACK_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-if _PACK_ROOT not in sys.path:
-    sys.path.insert(0, _PACK_ROOT)
-
-from faceswap import sheet, tensor_utils
+from ..faceswap import sheet, tensor_utils
 
 
 LAYOUTS = ["auto", "2x1", "1x2", "2x2", "3x2", "2x3", "1xN"]

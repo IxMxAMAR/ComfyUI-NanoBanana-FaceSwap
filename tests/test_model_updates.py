@@ -24,9 +24,9 @@ SWAP_NODES = [
 def test_swap_nodes_offer_ga_models_and_512(node):
     required = node.INPUT_TYPES()["required"]
     models, opts = required["model"]
-    assert models == ["gemini-3.1-flash-image", "gemini-3-pro-image",
-                      "gemini-3.1-flash-lite-image"]
-    assert opts["default"] == "gemini-3.1-flash-image"
+    assert models == ["gemini-nano-banana-2.1", "gemini-3.1-flash-image",
+                      "gemini-3-pro-image", "gemini-3.1-flash-lite-image"]
+    assert opts["default"] == "gemini-nano-banana-2.1"
     sizes, size_opts = required["image_size"]
     assert sizes == ["512", "1K", "2K", "4K"]
     assert size_opts["default"] == "2K"
@@ -40,6 +40,9 @@ def test_supported_image_size_clamps_per_model():
     assert f("gemini-3-pro-image", "4K") == "4K"
     assert f("gemini-3.1-flash-image", "512") == "512"
     assert f("gemini-3.1-flash-image", "4K") == "4K"
+    assert f("gemini-nano-banana-2.1", "512") == "1K"
+    assert f("gemini-nano-banana-2.1", "2K") == "2K"
+    assert f("gemini-nano-banana-2.1", "4K") == "4K"
 
 
 def _sent_image_size(model, image_size):
@@ -65,10 +68,16 @@ def test_swap_whole_sends_512_for_flash_model():
     assert _sent_image_size("gemini-3.1-flash-image", "512") == "512"
 
 
+def test_swap_whole_sends_supported_size_for_nano_banana_2_1():
+    assert _sent_image_size("gemini-nano-banana-2.1", "512") == "1K"
+    assert _sent_image_size("gemini-nano-banana-2.1", "4K") == "4K"
+
+
 def test_cost_estimate_follows_model_and_size():
     assert _h.estimate_cost_usd("gemini-3.1-flash-image", 1, "2K") == pytest.approx(0.101)
     assert _h.estimate_cost_usd("gemini-3-pro-image", 2, "4K") == pytest.approx(0.48)
     assert _h.estimate_cost_usd("gemini-3.1-flash-lite-image", 1, "4K") == pytest.approx(0.0336)
+    assert _h.estimate_cost_usd("gemini-nano-banana-2.1", 1, "2K") == pytest.approx(0.0504)
     assert _h.format_cost_suffix("gemini-3.1-flash-image", 1, "512") == " | ~$0.045"
 
 

@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 import io
+import json
+import os
+import re
 import time
 import logging
 from dataclasses import dataclass
@@ -17,47 +20,43 @@ logger = logging.getLogger(__name__)
 _client_cache = {}
 
 
-def _proxy_url_from_network(network) -> str:
-    """Extract a proxy URL from an NB_NETWORK config dict (output of the
-    NanoBanana_NetworkRoute node). Returns "" when the call should go
-    direct (the default)."""
-    if not network or not isinstance(network, dict):
-        return ""
-    if not network.get("enabled", True):
-        return ""
-    return (network.get("proxy_url") or "").strip()
+class MissingAPIKeyError(ValueError):
+    pass
 
 
-def _get_client(api_key: str, timeout_ms: int = 180_000, network=None):
+def _pack_settings_key() -> str:
+    path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "settings.json")
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, json.JSONDecodeError):
+        return ""
+    for field in ("nanobanana_key", "gemini_api_key", "api_key"):
+        value = data.get(field)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return ""
+
+
+def _get_client(api_key: str, timeout_ms: int = 180_000):
     """Build (or fetch from cache) a google.genai Client.
 
-    When `network` is supplied (a dict from NanoBanana_NetworkRoute) with a
-    proxy_url set, every API call from the returned Client tunnels through
-    that proxy — letting you make the Gemini face-swap calls appear to
-    originate from a specific region (e.g. the US).
+    A blank key falls back to GEMINI_API_KEY, then to settings.json in the
+    pack folder. The key only ever goes to the SDK's fixed Gemini endpoint.
+    Proxies are picked up from the HTTPS_PROXY / HTTP_PROXY environment.
     """
-    proxy_url = _proxy_url_from_network(network)
-    # Cache by (api_key, timeout_ms, proxy_url) so routed and direct clients
-    # coexist without fighting for the same cache slot.
-    cache_key = (api_key, int(timeout_ms), proxy_url)
+    key = (api_key or "").strip() or os.environ.get("GEMINI_API_KEY", "").strip() or _pack_settings_key()
+    if not key:
+        raise MissingAPIKeyError(
+            "Gemini API key required: fill the api_key input or set the "
+            "GEMINI_API_KEY environment variable."
+        )
+    cache_key = (key, int(timeout_ms))
     if cache_key not in _client_cache:
         from google import genai
-        http_options = {"timeout": int(timeout_ms)}
-        if proxy_url:
-            try:
-                import httpx
-                mounts = {"all://": httpx.HTTPTransport(proxy=proxy_url)}
-                http_options["client_args"] = {"mounts": mounts}
-                http_options["async_client_args"] = {"mounts": mounts}
-            except Exception as e:
-                import os
-                print(f"[NanoBanana FaceSwap Network] httpx mounts unavailable "
-                      f"({e}); using HTTPS_PROXY env fallback")
-                os.environ["HTTP_PROXY"] = proxy_url
-                os.environ["HTTPS_PROXY"] = proxy_url
-        _client_cache[cache_key] = genai.Client(
-            api_key=api_key, http_options=http_options
-        )
+        # google-genai 3.x defaults to v1, which lacks the -latest aliases.
+        http_options = {"timeout": int(timeout_ms), "api_version": "v1beta"}
+        _client_cache[cache_key] = genai.Client(api_key=key, http_options=http_options)
     return _client_cache[cache_key]
 
 
@@ -69,15 +68,15 @@ def _get_client(api_key: str, timeout_ms: int = 180_000, network=None):
 #                            "500 Internal Server Error", "504 Gateway Timeout",
 #                            "502 Bad Gateway"
 # Avoids false positives on "500 MB", "5000 tokens", etc.
-_TRANSIENT_LEADING_RE = __import__("re").compile(
+_TRANSIENT_LEADING_RE = re.compile(
     r"(?:\bHTTP[\s/]+|\bstatus[:\s=]+|\bcode[:\s=]+|\berror[:\s=]+|"
     r"[\(\[\{][\s]*)"
     r"(429|500|502|503|504)\b"
 )
-_TRANSIENT_TRAILING_RE = __import__("re").compile(
+_TRANSIENT_TRAILING_RE = re.compile(
     r"\b(429|500|502|503|504)\b\s+(?:Too\s+Many\s+Requests|Internal\s+Server\s+Error"
     r"|Bad\s+Gateway|Service\s+Unavailable|Gateway\s+Timeout|INTERNAL|UNAVAILABLE)",
-    __import__("re").IGNORECASE,
+    re.IGNORECASE,
 )
 _GRPC_TRANSIENT = ("DEADLINE_EXCEEDED", "UNAVAILABLE",
                    "RESOURCE_EXHAUSTED", "RetryError")
@@ -131,6 +130,7 @@ def _pil_to_part_bytes(pil: Image.Image) -> bytes:
 
 # Output sizes the API accepts per model; models not listed take every size.
 _MODEL_IMAGE_SIZES = {
+    "gemini-nano-banana-2.1": ("1K", "2K", "4K"),
     "gemini-3.1-flash-lite-image": ("1K",),
     "gemini-3-pro-image": ("1K", "2K", "4K"),
 }
@@ -167,7 +167,7 @@ class FaceSwapBackend:
 
     def __init__(self, api_key: str, *, timeout_ms: int = 180_000,
                  dry_run: bool = False, ref_cap_px: int = DEFAULT_REF_CAP_PX,
-                 auto_relax_on_refused: bool = False, network=None):
+                 auto_relax_on_refused: bool = False):
         self.api_key = api_key
         self.timeout_ms = int(timeout_ms)
         self.dry_run = bool(dry_run)
@@ -177,10 +177,6 @@ class FaceSwapBackend:
         # SDK default). Empirically helps with edge cases where BLOCK_NONE
         # still tripped a hard refusal. Off by default — opt-in.
         self.auto_relax_on_refused = bool(auto_relax_on_refused)
-        # NB_NETWORK config (from NanoBanana_NetworkRoute node). When set,
-        # every Gemini API call this backend makes (including the bbox
-        # detector at detect.py) tunnels through the configured proxy.
-        self.network = network
 
     def _cap_refs(self, refs):
         if self.ref_cap_px <= 0:
@@ -282,7 +278,7 @@ class FaceSwapBackend:
 
         # Downscale refs once up front (saves bandwidth + boosts identity).
         refs = self._cap_refs(refs)
-        bbox = detect.detect_head_bbox(target, detector=detector, api_key=self.api_key, network=self.network)
+        bbox = detect.detect_head_bbox(target, detector=detector, api_key=self.api_key)
         if bbox is None:
             reason = "no_face_detected"
             ph = soft_fail.render_error(target, reason=reason)
@@ -497,7 +493,7 @@ class FaceSwapBackend:
                           debug_sheet=debug_sheet_override or self._side_by_side(target, out_img))
 
     def _call_generate(self, model, contents, config):
-        client = _get_client(self.api_key, timeout_ms=self.timeout_ms, network=self.network)
+        client = _get_client(self.api_key, timeout_ms=self.timeout_ms)
         return client.models.generate_content(model=model, contents=contents, config=config)
 
     def _call_with_optional_relax(self, model, contents, config,
@@ -682,7 +678,7 @@ class FaceSwapBackend:
         from google.genai import types
 
         refs = self._cap_refs(refs)
-        bbox = detect.detect_head_bbox(target, detector=detector, api_key=self.api_key, network=self.network)
+        bbox = detect.detect_head_bbox(target, detector=detector, api_key=self.api_key)
         if bbox is None:
             ph = soft_fail.render_error(target, reason="no_face_detected")
             return SwapResult(image=ph, status="ERROR:no_face_detected",
@@ -880,7 +876,7 @@ class FaceSwapBackend:
         from google.genai import types
 
         refs = self._cap_refs(refs)
-        bbox = detect.detect_head_bbox(target, detector=detector, api_key=self.api_key, network=self.network)
+        bbox = detect.detect_head_bbox(target, detector=detector, api_key=self.api_key)
         if bbox is None:
             ph = soft_fail.render_error(target, reason="no_face_detected")
             return SwapResult(image=ph, status="ERROR:no_face_detected",

@@ -1,11 +1,6 @@
 """FaceSwapPromptBuilder - preview/override the prompt sent to Gemini."""
 
-import os, sys
-_PACK_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-if _PACK_ROOT not in sys.path:
-    sys.path.insert(0, _PACK_ROOT)
-
-from faceswap import prompts
+from ..faceswap import prompts
 
 
 class FaceSwapPromptBuilder:

@@ -1,22 +1,23 @@
 """Head bounding-box detection via mediapipe -> opencv YuNet -> Gemini cascade."""
 
 from __future__ import annotations
-import os
 import io
 import json
-import urllib.request
 import logging
+import threading
 from dataclasses import dataclass
 from typing import Optional, List
 from PIL import Image
 import numpy as np
 
+from .model_files import ensure_model
+
 logger = logging.getLogger(__name__)
 
-YUNET_URL = ("https://github.com/opencv/opencv_zoo/raw/main/models/face_detection_yunet/"
-             "face_detection_yunet_2023mar.onnx")
+YUNET_URL = ("https://github.com/opencv/opencv_zoo/raw/f12e12798e8314f7c074a6656816c048dcc95b7a/"
+             "models/face_detection_yunet/face_detection_yunet_2023mar.onnx")
 YUNET_FILENAME = "face_detection_yunet_2023mar.onnx"
-CACHE_DIR = os.path.join(os.path.expanduser("~"), ".cache", "nanobanana_faceswap")
+YUNET_SHA256 = "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4"
 
 
 @dataclass
@@ -44,7 +45,7 @@ def _normalize_box(coords_4: List[float], img_w: int, img_h: int) -> BBox:
 
 
 def detect_head_bbox(img: Image.Image, detector: str = "auto",
-                     api_key: Optional[str] = None, network=None) -> Optional[BBox]:
+                     api_key: Optional[str] = None) -> Optional[BBox]:
     img = img.convert("RGB")
     if detector == "auto":
         cascade = ["mediapipe", "opencv_yunet", "gemini_bbox"]
@@ -58,11 +59,7 @@ def detect_head_bbox(img: Image.Image, detector: str = "auto",
             elif name == "opencv_yunet":
                 box = _detect_yunet(img)
             elif name == "gemini_bbox":
-                if not api_key:
-                    logger.warning("[faceswap] gemini_bbox detector requires api_key; skipping")
-                    box = None
-                else:
-                    box = _detect_gemini_bbox(img, api_key=api_key, network=network)
+                box = _detect_gemini_bbox(img, api_key=api_key or "")
             else:
                 logger.warning("[faceswap] unknown detector %r", name)
                 return None
@@ -131,47 +128,20 @@ def _detect_mediapipe(img: Image.Image) -> Optional[BBox]:
 
 
 def _ensure_yunet_model() -> str:
-    """Download the YuNet ONNX model into the cache dir. Uses a process+PID-
-    unique temp file then atomic rename so two ComfyUI workers in the same
-    pack can't TOCTOU-corrupt the model.
-    """
-    os.makedirs(CACHE_DIR, exist_ok=True)
-    final = os.path.join(CACHE_DIR, YUNET_FILENAME)
-    if os.path.exists(final):
-        # Defensive: catch obviously-truncated downloads (real model is ~232KB).
-        # If anything below 50KB sneaks in we re-download.
-        try:
-            if os.path.getsize(final) > 50_000:
-                return final
-        except OSError:
-            pass
-    # PID + nanosecond-resolution timestamp guards against concurrent download.
-    tmp = final + f".tmp.{os.getpid()}.{int(__import__('time').time_ns())}"
-    logger.info("[faceswap] downloading YuNet model to %s", final)
-    urllib.request.urlretrieve(YUNET_URL, tmp)
-    try:
-        os.replace(tmp, final)
-    except OSError:
-        # Another worker just won the race; tmp can be discarded.
-        try: os.remove(tmp)
-        except OSError: pass
-    return final
+    return ensure_model(YUNET_URL, YUNET_FILENAME, YUNET_SHA256)
 
 
 # Cache the YuNet detector so we don't pay the ONNX-load tax on every call.
 # `setInputSize` is cheap and lets us reuse one instance across varying sizes.
 _YUNET_DETECTOR = None
-_YUNET_LOCK = None  # late-init to avoid importing threading at module level
+_YUNET_LOCK = threading.Lock()
 
 
 def _get_yunet_detector(model_path: str, w: int, h: int):
     """Cached YuNet detector. Loading the ONNX from disk on every detect call
     causes severe I/O thrashing on long video batches."""
-    global _YUNET_DETECTOR, _YUNET_LOCK
+    global _YUNET_DETECTOR
     import cv2
-    if _YUNET_LOCK is None:
-        import threading
-        _YUNET_LOCK = threading.Lock()
     with _YUNET_LOCK:
         if _YUNET_DETECTOR is None:
             _YUNET_DETECTOR = cv2.FaceDetectorYN_create(
@@ -206,17 +176,13 @@ def _detect_yunet(img: Image.Image) -> Optional[BBox]:
 
 
 def _detect_gemini_bbox(img: Image.Image, api_key: str,
-                        model: str = "gemini-flash-latest",
-                        network=None) -> Optional[BBox]:
-    from google import genai
+                        model: str = "gemini-flash-latest") -> Optional[BBox]:
     from google.genai import types
     buf = io.BytesIO()
     img.convert("RGB").save(buf, format="JPEG", quality=92)
 
-    # Reuse the backend's proxy-aware client builder so the bbox call goes
-    # through the same network route as the swap that follows it.
     from .backend import _get_client
-    client = _get_client(api_key, timeout_ms=10_000, network=network)
+    client = _get_client(api_key, timeout_ms=10_000)
     config = types.GenerateContentConfig(
         response_mime_type="application/json",
         response_schema=list[float],

@@ -5,13 +5,7 @@ Wire between a LoadImage and a swap node's identity_N input.
 """
 
 from __future__ import annotations
-import os, sys
-
-_PACK_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-if _PACK_ROOT not in sys.path:
-    sys.path.insert(0, _PACK_ROOT)
-
-from faceswap import ref_obfuscate as _obf, tensor_utils
+from ..faceswap import ref_obfuscate as _obf, tensor_utils
 
 
 class IdentityRefObfuscator:
