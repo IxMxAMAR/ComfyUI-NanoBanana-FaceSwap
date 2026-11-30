@@ -392,8 +392,16 @@ class _FP:
     def get_temp_directory(self):
         return os.path.join(self.root, "temp")
 
+    def annotated_filepath(self, name):
+        for tag, base in (("[output]", self.get_output_directory()), ("[input]", self.get_input_directory()),
+                          ("[temp]", self.get_temp_directory())):
+            if name.endswith(tag):
+                return name[:-len(tag) - 1], base
+        return name, None
+
     def get_annotated_filepath(self, name):
-        return os.path.join(self.get_input_directory(), name)
+        name, base = self.annotated_filepath(name)
+        return os.path.join(base or self.get_input_directory(), name)
 
     def exists_annotated_filepath(self, name):
         return os.path.isfile(self.get_annotated_filepath(name))
@@ -456,3 +464,20 @@ def test_load_image_paint_mask_oversize_rejected(monkeypatch, tmp_path):
     assert mask_t.shape == (1, 8, 8)
     # All zeros since decode was rejected
     assert mask_t.sum().item() == 0
+
+
+def test_load_image_paint_never_resolves_unc(monkeypatch, tmp_path):
+    from nodes import load_image_paint as lip
+    fp = _FP(str(tmp_path / "comfy"))
+    monkeypatch.setattr(lip, "folder_paths", fp)
+    seen = []
+    realpath = os.path.realpath
+    monkeypatch.setattr(os.path, "realpath", lambda p, *a, **k: seen.append(str(p)) or realpath(p, *a, **k))
+    monkeypatch.setattr(fp, "get_annotated_filepath", lambda name: pytest.fail("resolver reached"), raising=False)
+    for value in (r"\attacker.invalid\share\x.png", "//attacker.invalid/share/x.png", r"\attacker.invalid\share\x.png [input]"):
+        with pytest.raises(ValueError, match="input, output or temp"):
+            lip._get_image_path(value)
+        assert lip.LoadImagePaint.VALIDATE_INPUTS(value) != True
+    with pytest.raises(ValueError, match="input, output or temp"):
+        lip._contained_path(r"\attacker.invalid\share\x.png")
+    assert not any("attacker" in p for p in seen)

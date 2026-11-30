@@ -18,20 +18,37 @@ from PIL import Image, ImageOps
 import folder_paths
 
 
-def _contained_path(path):
-    real = os.path.realpath(path)
-    for root in (folder_paths.get_input_directory(), folder_paths.get_output_directory(),
-                 folder_paths.get_temp_directory()):
-        root = os.path.normcase(os.path.realpath(root))
+def _within(path, roots):
+    path = os.path.normcase(path)
+    for root in roots:
+        root = os.path.normcase(root)
         try:
-            if os.path.commonpath([os.path.normcase(real), root]) == root:
-                return real
+            if os.path.commonpath([path, root]) == root:
+                return True
         except ValueError:
             continue
+    return False
+
+
+def _contained_path(path):
+    """Resolve path and require it to be inside ComfyUI's input, output or temp folder."""
+    roots = (folder_paths.get_input_directory(), folder_paths.get_output_directory(),
+             folder_paths.get_temp_directory())
+    real_roots = [os.path.realpath(r) for r in roots]
+    # realpath opens the path on Windows, so check the plain path first: a UNC path must not reach its host
+    path = os.path.abspath(path)
+    if _within(path, [os.path.abspath(r) for r in roots] + real_roots):
+        real = os.path.realpath(path)
+        if _within(real, real_roots):
+            return real
     raise ValueError("NanoBanana FaceSwap: path must be inside ComfyUI's input, output or temp folder")
 
 
 def _get_image_path(image_name):
+    # ComfyUI's resolver calls realpath on the joined value, so a UNC name would reach its host first
+    name, _ = folder_paths.annotated_filepath(image_name)
+    if os.path.isabs(name) or os.path.splitdrive(name)[0]:
+        raise ValueError("NanoBanana FaceSwap: path must be inside ComfyUI's input, output or temp folder")
     return _contained_path(folder_paths.get_annotated_filepath(image_name))
 
 
@@ -93,12 +110,12 @@ class LoadImagePaint:
 
     @classmethod
     def VALIDATE_INPUTS(cls, image, **kwargs):
-        if not folder_paths.exists_annotated_filepath(image):
-            return f"Invalid image file: {image}"
         try:
-            _get_image_path(image)
+            path = _get_image_path(image)
         except ValueError as e:
             return str(e)
+        if not os.path.isfile(path):
+            return f"Invalid image file: {image}"
         return True
 
     def load(self, image, mask_data, brush_size):
