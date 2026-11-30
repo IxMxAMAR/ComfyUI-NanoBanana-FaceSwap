@@ -9,11 +9,12 @@ red so Gemini sees no original facial features to recognize.
 from __future__ import annotations
 from typing import Optional, Tuple
 import logging
-import os
 
 import numpy as np
 import cv2
 from PIL import Image, ImageDraw
+
+from .model_files import ensure_model
 
 logger = logging.getLogger(__name__)
 
@@ -64,45 +65,17 @@ FACE_LANDMARKER_URL = (
     "face_landmarker/float16/1/face_landmarker.task"
 )
 FACE_LANDMARKER_FILENAME = "face_landmarker.task"
-_FACE_LANDMARKER_LOCAL_FALLBACKS = (
-    # Reuse an existing local copy if present
-    r"C:/ComfyUI/models/mediapipe/face_landmarker.task",
-)
-_CACHE_DIR = os.path.join(os.path.expanduser("~"), ".cache", "nanobanana_faceswap")
+FACE_LANDMARKER_SHA256 = "64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff"
 
 
 def _ensure_face_landmarker_model() -> Optional[str]:
-    """Return a filesystem path to face_landmarker.task. Tries known local
-    locations first; falls back to downloading to the cache dir."""
-    for path in _FACE_LANDMARKER_LOCAL_FALLBACKS:
-        if os.path.isfile(path):
-            return path
-    os.makedirs(_CACHE_DIR, exist_ok=True)
-    final = os.path.join(_CACHE_DIR, FACE_LANDMARKER_FILENAME)
-    if os.path.isfile(final):
-        # Catch obvious truncations (real model is ~3.5MB).
-        try:
-            if os.path.getsize(final) > 500_000:
-                return final
-        except OSError:
-            pass
-    # PID + ns timestamp suffix prevents concurrent-worker TOCTOU corruption.
-    import time as _t
-    tmp = final + f".tmp.{os.getpid()}.{int(_t.time_ns())}"
+    """Return a filesystem path to face_landmarker.task in the ComfyUI models
+    folder, downloading it when missing. None when that fails."""
     try:
-        import urllib.request
-        logger.info("[faceswap] downloading face_landmarker.task to %s", final)
-        urllib.request.urlretrieve(FACE_LANDMARKER_URL, tmp)
-        try:
-            os.replace(tmp, final)
-        except OSError:
-            try: os.remove(tmp)
-            except OSError: pass
-        return final
+        return ensure_model(FACE_LANDMARKER_URL, FACE_LANDMARKER_FILENAME,
+                            FACE_LANDMARKER_SHA256)
     except Exception as e:
-        logger.warning("[faceswap] face_landmarker.task download failed: %s", e)
-        try: os.remove(tmp)
-        except OSError: pass
+        logger.warning("[faceswap] face_landmarker.task unavailable: %s", e)
         return None
 
 
