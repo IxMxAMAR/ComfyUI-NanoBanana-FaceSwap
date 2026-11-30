@@ -40,7 +40,7 @@
         "Node name for S&R": "LoadImagePaint"
       },
       "widgets_values": [
-        "02b_ref_face_cropped.jpg",
+        "!~.webp",
         "",
         30
       ]
@@ -54,7 +54,7 @@
       ],
       "size": [
         320,
-        832
+        812
       ],
       "flags": {},
       "order": 2,
@@ -99,11 +99,6 @@
           "name": "identity_6",
           "type": "IMAGE",
           "link": null
-        },
-        {
-          "name": "network",
-          "type": "NB_NETWORK",
-          "link": null
         }
       ],
       "outputs": [
@@ -142,7 +137,7 @@
       },
       "widgets_values": [
         "",
-        "gemini-3.1-flash-image",
+        "gemini-nano-banana-2.1",
         "Add an intricate floral tattoo design in the painted area, black ink style, realistic skin texture, seamlessly blended",
         0,
         "randomize",
@@ -288,7 +283,7 @@
         435,
         -9,
         370,
-        926
+        906
       ],
       "color": "#3F789E",
       "font_size": 24,
