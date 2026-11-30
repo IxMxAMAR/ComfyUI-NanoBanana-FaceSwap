@@ -481,10 +481,10 @@ def test_load_image_paint_never_resolves_unc(monkeypatch, tmp_path):
     realpath = os.path.realpath
     monkeypatch.setattr(os.path, "realpath", lambda p, *a, **k: seen.append(str(p)) or realpath(p, *a, **k))
     monkeypatch.setattr(fp, "get_annotated_filepath", lambda name: pytest.fail("resolver reached"), raising=False)
-    for value in (r"\attacker.invalid\share\x.png", "//attacker.invalid/share/x.png", r"\attacker.invalid\share\x.png [input]"):
+    for value in (r"\\attacker.invalid\share\x.png", "//attacker.invalid/share/x.png", r"\\attacker.invalid\share\x.png [input]"):
         with pytest.raises(ValueError, match="input, output or temp"):
             lip._get_image_path(value)
         assert lip.LoadImagePaint.VALIDATE_INPUTS(value) != True
     with pytest.raises(ValueError, match="input, output or temp"):
-        lip._contained_path(r"\attacker.invalid\share\x.png")
+        lip._contained_path(r"\\attacker.invalid\share\x.png")
     assert not any("attacker" in p for p in seen)
