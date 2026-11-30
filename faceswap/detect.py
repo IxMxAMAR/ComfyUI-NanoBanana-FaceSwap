@@ -168,8 +168,10 @@ def _detect_yunet(img: Image.Image) -> Optional[BBox]:
     faces = faces.tolist()
     best = max(faces, key=lambda f: f[-1])
     x, y, fw, fh = best[0], best[1], best[2], best[3]
-    x1 = max(0, int(x)); y1 = max(0, int(y))
-    x2 = min(w, int(x + fw)); y2 = min(h, int(y + fh))
+    x1 = max(0, int(x))
+    y1 = max(0, int(y))
+    x2 = min(w, int(x + fw))
+    y2 = min(h, int(y + fh))
     if x2 <= x1 or y2 <= y1:
         return None
     return BBox(x1, y1, x2, y2, source="opencv_yunet", confidence=float(best[-1]))

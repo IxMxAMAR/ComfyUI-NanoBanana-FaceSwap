@@ -15,10 +15,17 @@ def _img(size=(256, 256), color=(128, 128, 128)):
 
 
 def _fake_response_with_image(pil):
-    buf = io.BytesIO(); pil.save(buf, format="PNG")
-    part = MagicMock(); part.inline_data.data = buf.getvalue(); part.inline_data.mime_type = "image/png"
-    cand = MagicMock(); cand.content.parts = [part]; cand.finish_reason = None
-    resp = MagicMock(); resp.candidates = [cand]; resp.prompt_feedback = None
+    buf = io.BytesIO()
+    pil.save(buf, format="PNG")
+    part = MagicMock()
+    part.inline_data.data = buf.getvalue()
+    part.inline_data.mime_type = "image/png"
+    cand = MagicMock()
+    cand.content.parts = [part]
+    cand.finish_reason = None
+    resp = MagicMock()
+    resp.candidates = [cand]
+    resp.prompt_feedback = None
     return resp
 
 

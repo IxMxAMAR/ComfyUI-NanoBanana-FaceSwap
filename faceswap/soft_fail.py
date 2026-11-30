@@ -12,8 +12,10 @@ def _tint(img: Image.Image, color: Tuple[int, int, int], strength: float = 0.4,
         overlay = Image.new("RGB", base.size, color)
         return Image.blend(base, overlay, strength)
     x1, y1, x2, y2 = region
-    x1 = max(0, x1); y1 = max(0, y1)
-    x2 = min(base.width, x2); y2 = min(base.height, y2)
+    x1 = max(0, x1)
+    y1 = max(0, y1)
+    x2 = min(base.width, x2)
+    y2 = min(base.height, y2)
     if x2 <= x1 or y2 <= y1:
         return base
     crop = base.crop((x1, y1, x2, y2))

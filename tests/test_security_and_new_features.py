@@ -37,12 +37,17 @@ from faceswap.backend import FaceSwapBackend, SwapResult
 
 
 def _fake_response_with_image(pil):
-    buf = io.BytesIO(); pil.save(buf, format="PNG")
+    buf = io.BytesIO()
+    pil.save(buf, format="PNG")
     part = MagicMock()
     part.inline_data.data = buf.getvalue()
     part.inline_data.mime_type = "image/png"
-    cand = MagicMock(); cand.content.parts = [part]; cand.finish_reason = None
-    resp = MagicMock(); resp.candidates = [cand]; resp.prompt_feedback = None
+    cand = MagicMock()
+    cand.content.parts = [part]
+    cand.finish_reason = None
+    resp = MagicMock()
+    resp.candidates = [cand]
+    resp.prompt_feedback = None
     return resp
 
 
@@ -146,7 +151,9 @@ def test_unpad_after_gemini_handles_downsized_gemini_output():
 
 
 class _LM:
-    def __init__(self, x, y): self.x = x; self.y = y
+    def __init__(self, x, y):
+        self.x = x
+        self.y = y
 
 
 def _fake_lms(image_w, image_h, bbox):

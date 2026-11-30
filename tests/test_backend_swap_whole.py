@@ -8,7 +8,8 @@ from faceswap.backend import FaceSwapBackend, SwapResult
 
 
 def _fake_response_with_image(pil: Image.Image):
-    buf = io.BytesIO(); pil.save(buf, format="PNG")
+    buf = io.BytesIO()
+    pil.save(buf, format="PNG")
     part = MagicMock()
     part.inline_data.data = buf.getvalue()
     part.inline_data.mime_type = "image/png"

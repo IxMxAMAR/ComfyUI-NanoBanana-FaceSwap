@@ -53,13 +53,15 @@ def test_lab_color_match_respects_mask():
 
 class _FakeLandmark:
     def __init__(self, x, y):
-        self.x = x; self.y = y
+        self.x = x
+        self.y = y
 
 
 def _fake_landmarks(image_w, image_h, face_bbox):
     """Build a sparse mediapipe-like landmark list with cheek points inside bbox."""
     fx1, fy1, fx2, fy2 = face_bbox
-    fw = fx2 - fx1; fh = fy2 - fy1
+    fw = fx2 - fx1
+    fh = fy2 - fy1
     # Sparse list - we only need the cheek indices to resolve correctly.
     # Use a dict keyed by index, accessed via __getitem__.
     class _LM:

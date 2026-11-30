@@ -7,7 +7,9 @@ from nodes.identity_sheet import IdentitySheetComposer
 
 def _img(h, w, c=(0.5, 0.5, 0.5)):
     arr = np.zeros((1, h, w, 3), dtype=np.float32)
-    arr[..., 0] = c[0]; arr[..., 1] = c[1]; arr[..., 2] = c[2]
+    arr[..., 0] = c[0]
+    arr[..., 1] = c[1]
+    arr[..., 2] = c[2]
     return torch.from_numpy(arr)
 
 

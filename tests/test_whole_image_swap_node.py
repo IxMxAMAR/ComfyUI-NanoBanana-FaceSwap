@@ -10,7 +10,9 @@ from faceswap.backend import SwapResult
 
 def _img_tensor(size=(16, 16), color=(0.5, 0.5, 0.5), batch=1):
     arr = np.zeros((batch, size[1], size[0], 3), dtype=np.float32)
-    arr[..., 0] = color[0]; arr[..., 1] = color[1]; arr[..., 2] = color[2]
+    arr[..., 0] = color[0]
+    arr[..., 1] = color[1]
+    arr[..., 2] = color[2]
     return torch.from_numpy(arr)
 
 

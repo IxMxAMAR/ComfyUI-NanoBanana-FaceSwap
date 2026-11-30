@@ -317,7 +317,9 @@ def _laplacian_pyramid_blend(A: np.ndarray, B: np.ndarray, m: np.ndarray,
         A = cv2.pyrDown(A)
         B = cv2.pyrDown(B)
         m = cv2.pyrDown(m)
-        gpA.append(A); gpB.append(B); gpM.append(m)
+        gpA.append(A)
+        gpB.append(B)
+        gpM.append(m)
 
     lpA = [gpA[-1]]
     lpB = [gpB[-1]]

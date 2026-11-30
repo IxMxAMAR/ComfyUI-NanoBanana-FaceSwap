@@ -31,7 +31,8 @@ def expand_bbox(rect: Tuple[int, int, int, int], scope: str,
                 img_w: int, img_h: int) -> Tuple[int, int, int, int]:
     up, down, left, right = ExpandRatios.for_scope(scope)
     x1, y1, x2, y2 = rect
-    w = x2 - x1; h = y2 - y1
+    w = x2 - x1
+    h = y2 - y1
     new_x1 = int(round(x1 - left * w))
     new_x2 = int(round(x2 + right * w))
     new_y1 = int(round(y1 - up * h))
@@ -41,7 +42,8 @@ def expand_bbox(rect: Tuple[int, int, int, int], scope: str,
 
 def square_around_center(rect: Tuple[int, int, int, int]) -> Tuple[int, int, int, int]:
     x1, y1, x2, y2 = rect
-    w = x2 - x1; h = y2 - y1
+    w = x2 - x1
+    h = y2 - y1
     s = max(w, h)
     cx = (x1 + x2) / 2.0
     cy = (y1 + y2) / 2.0
@@ -70,8 +72,10 @@ def extract_replicate(img: Image.Image,
     if pad_left or pad_top or pad_right or pad_bottom:
         arr = cv2.copyMakeBorder(arr, pad_top, pad_bottom, pad_left, pad_right,
                                  cv2.BORDER_REPLICATE)
-        x1 += pad_left; x2 += pad_left
-        y1 += pad_top;  y2 += pad_top
+        x1 += pad_left
+        x2 += pad_left
+        y1 += pad_top
+        y2 += pad_top
 
     crop = arr[y1:y2, x1:x2]
     return Image.fromarray(crop, mode="RGB")

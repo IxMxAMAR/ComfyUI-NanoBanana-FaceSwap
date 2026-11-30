@@ -423,7 +423,8 @@ class FaceSwapBackend:
                                 sq_input: Image.Image, sq_output: Image.Image) -> Image.Image:
         from PIL import ImageDraw
         tile = 256
-        sx = tile / max(1, target.width); sy = tile / max(1, target.height)
+        sx = tile / max(1, target.width)
+        sy = tile / max(1, target.height)
         t1 = target.copy().convert("RGB").resize((tile, tile), Image.LANCZOS)
         d = ImageDraw.Draw(t1)
         d.rectangle([tight_bbox[0]*sx, tight_bbox[1]*sy, tight_bbox[2]*sx, tight_bbox[3]*sy],
@@ -436,8 +437,10 @@ class FaceSwapBackend:
         t3 = sq_input.resize((tile, tile), Image.LANCZOS)
         t4 = sq_output.resize((tile, tile), Image.LANCZOS)
         canvas = Image.new("RGB", (tile * 2, tile * 2), (24, 24, 24))
-        canvas.paste(t1, (0, 0)); canvas.paste(t2, (tile, 0))
-        canvas.paste(t3, (0, tile)); canvas.paste(t4, (tile, tile))
+        canvas.paste(t1, (0, 0))
+        canvas.paste(t2, (tile, 0))
+        canvas.paste(t3, (0, tile))
+        canvas.paste(t4, (tile, tile))
         return canvas
 
     def _call_swap(self, target: Image.Image, refs: List[Image.Image], prompt: str,
@@ -1071,8 +1074,10 @@ class FaceSwapBackend:
         t3 = gemini_raw.resize((tile, tile), Image.LANCZOS)
         t4 = recovered.resize((tile, tile), Image.LANCZOS)
         canvas = Image.new("RGB", (tile * 2, tile * 2), (24, 24, 24))
-        canvas.paste(t1, (0, 0)); canvas.paste(t2, (tile, 0))
-        canvas.paste(t3, (0, tile)); canvas.paste(t4, (tile, tile))
+        canvas.paste(t1, (0, 0))
+        canvas.paste(t2, (tile, 0))
+        canvas.paste(t3, (0, tile))
+        canvas.paste(t4, (tile, tile))
         return canvas
 
     # ---- Painted-region edit (Pathway E) ----
@@ -1430,8 +1435,10 @@ class FaceSwapBackend:
         t3 = gemini_raw.resize((tile, tile), Image.LANCZOS)
         t4 = recovered.resize((tile, tile), Image.LANCZOS)
         canvas = Image.new("RGB", (tile * 2, tile * 2), (24, 24, 24))
-        canvas.paste(t1, (0, 0)); canvas.paste(t2, (tile, 0))
-        canvas.paste(t3, (0, tile)); canvas.paste(t4, (tile, tile))
+        canvas.paste(t1, (0, 0))
+        canvas.paste(t2, (tile, 0))
+        canvas.paste(t3, (0, tile))
+        canvas.paste(t4, (tile, tile))
         return canvas
 
     @staticmethod
