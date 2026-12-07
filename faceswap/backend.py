@@ -161,7 +161,7 @@ class FaceSwapBackend:
     """All Google SDK access lives here."""
 
     # Hard cap on identity-reference longest edge before send. 0 = disabled.
-    # 1024 is the per-Gemini-Pro-review sweet spot: identity transfer doesn't
+    # 1024 is the sweet spot: identity transfer doesn't
     # improve beyond this and bandwidth/cost scale quadratically.
     DEFAULT_REF_CAP_PX = 1024
 
